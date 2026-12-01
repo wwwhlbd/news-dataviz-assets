@@ -1,0 +1,6 @@
+{
+  "快递包裹": ["ext-tabler-outline-package"],
+  "无线天线": ["ext-tabler-outline-antenna"],
+  "乒乓球拍": ["ext-tabler-outline-ping-pong", "gen_20260906_table_tennis"],
+  "骑行自行车": ["ext-tabler-outline-bike"]
+}

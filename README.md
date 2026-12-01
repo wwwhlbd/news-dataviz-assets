@@ -1,10 +1,26 @@
 # 新闻图表设计素材库
 
-本仓库保存素材、数据库和说明。素材处理和检索程序保存在仓库外的本地工具目录。正式数据库共收录 6384 项。包括 200 项经济日报来源素材，以及 Tabler Icons v3.46.0 的 5130 个线框版和 1054 个实心版。`samples/` 另有三张报纸裁切图和示例记录，供对接试读，不计入正式合格素材。
+本仓库保存素材、数据库、说明和只读语义检索工具。素材处理程序保存在仓库外的本地工具目录。正式数据库共收录 6384 项。包括 200 项经济日报来源素材，以及 Tabler Icons v3.46.0 的 5130 个线框版和 1054 个实心版。`samples/` 另有三张报纸裁切图和示例记录，供对接试读，不计入正式合格素材。
 
 `assets.sqlite3` 是独立 SQLite 数据库，表 `metadata` 的 `schema_version` 为 3。表 `assets` 保留原有字段。`relative_path` 是相对于本仓库根目录的 PNG 路径，`tags_json` 是 JSON 标签数组，`crop_box_json` 是原图像素裁切框 JSON 数组。前端应以 SQLite 只读方式打开，不得修改或合并本库。数据库由素材维护者单独更新；同学已确认示例可读取，正式库接入尚待验证。
 
-### 来源和筛选字段
+## 语义检索
+
+使用中文短语可检索库中的经济日报素材和 Tabler 图标。默认结合素材名称、标签和图片内容排序。搜索结果以 JSON 输出，包含素材 ID、仓库相对路径、来源及匹配依据。`name_or_reviewed_alias` 表示结果中含有名称或人工核对过的别名匹配，`review_candidates` 表示返回的候选仍需人工核对。
+
+在仓库根目录运行以下命令。已在 64 位 Windows 和 Python 3.13 上验证。
+
+```powershell
+python -m pip install -r semantic_search/requirements.txt
+python semantic_search/search_assets.py prepare-model
+python semantic_search/search_assets.py build
+python semantic_search/search_assets.py search "运送快件的货车"
+python semantic_search/search_assets.py search "乒乓球拍" --license MIT
+```
+
+`prepare-model` 下载固定版本的 UForm3 并校验文件。模型和索引放在本地的 `semantic_search/.cache/`，索引建成后可离线查询。更新素材数据库后重新运行 `build`。如果只需要文本相似度，可在 `prepare-model` 和 `build` 两步都加上 `--text-only`。[UForm3 模型版本和许可](https://huggingface.co/unum-cloud/uform3-image-text-multilingual-base/tree/cd96b4d4b0d312d6133b93b9f714316c3cc62c58)
+
+## 来源和筛选字段
 
 | 字段 | 用途 |
 | --- | --- |
