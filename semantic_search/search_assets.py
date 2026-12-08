@@ -36,6 +36,9 @@ KEYWORD_ALIASES = {
     "茶芽": "茶芽", "书籍": "书本", "书本": "书本", "汽车": "汽车",
     "公路": "公路", "飞机": "飞机", "公共交通": "公共交通",
 }
+RELATED_ASSETS = {
+    "集装箱货轮": {"ext-tabler-outline-ship"},
+}
 
 
 def _keyword_terms(query):
@@ -236,6 +239,7 @@ class SearchIndex:
             ranks = .6 * ranks + .4 * _ranks(image_scores, candidates)
         query_key = _fold(query)
         terms = _keyword_terms(query)
+        related_ids = RELATED_ASSETS.get(query_key, set())
         selected = []
         for i in candidates:
             row = self.rows[i]
@@ -248,6 +252,9 @@ class SearchIndex:
             if not vector_only:
                 if direct or alias:
                     score += 2
+                elif row["id"] in related_ids:
+                    kind = "related_candidate"
+                    score += 1.5
                 elif any(term in (row["name"] or "").casefold() for term in terms):
                     score += .18
                 elif any(term in (row["description"] or "").casefold() or term in row["tags"]
