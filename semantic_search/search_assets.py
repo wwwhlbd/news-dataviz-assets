@@ -9,6 +9,8 @@ import re
 import sqlite3
 import sys
 from tempfile import NamedTemporaryFile
+import unicodedata
+from zipfile import BadZipFile
 
 import numpy as np
 import onnxruntime as ort
@@ -38,6 +40,8 @@ KEYWORD_ALIASES = {
 }
 RELATED_ASSETS = {
     "集装箱货轮": {"ext-tabler-outline-ship"},
+    "手机支付": {"ext-tabler-outline-device-mobile-dollar"},
+    "手机扫码支付": {"ext-tabler-outline-device-mobile-dollar"},
 }
 
 
@@ -172,7 +176,40 @@ def build_index(db=DB, index=INDEX, *, model_dir=MODEL_DIR, visual=True, progres
 
 
 def _fold(text):
-    return re.sub(r"[\s_-]+", "", text.casefold())
+    normalized = unicodedata.normalize("NFKC", text).strip()
+    normalized = normalized.strip('“”‘’「」《》"\'!?.,;:…。')
+    return re.sub(r"[\s_-]+", "", normalized.casefold())
+
+
+def _lookup_keys(query):
+    key = _fold(query)
+    base = re.sub(r"(?:矢量图标|透明图标|图标|图案)$", "", key)
+    return {key, base} - {""}
+
+
+def _load_index(index, fingerprint, asset_ids):
+    try:
+        with Path(index).open("rb") as file:
+            archive = np.load(file, allow_pickle=False)
+            if not isinstance(archive, np.lib.npyio.NpzFile):
+                raise ValueError("索引需要使用 NPZ 格式")
+            with archive:
+                metadata = json.loads(str(archive["metadata"]))
+                ids = archive["ids"]
+                text = archive["text"]
+                image = archive["image"] if "image" in archive.files else None
+    except (BadZipFile, EOFError, KeyError, ValueError) as error:
+        raise ValueError(f"无法读取向量索引 {index}，请运行 build 重建。") from error
+    if metadata != _metadata(fingerprint, image is not None):
+        raise ValueError("索引与当前素材库或模型不一致，请重建索引")
+    if ids.tolist() != asset_ids:
+        raise ValueError("索引与正式库的素材 ID 不一致，请重建索引")
+    for matrix in (text, image):
+        if matrix is not None and (matrix.shape != (len(asset_ids), 256)
+                                   or not np.issubdtype(matrix.dtype, np.floating)
+                                   or not np.isfinite(matrix).all()):
+            raise ValueError("索引的向量数据无效，请运行 build 重建。")
+    return metadata, text, image
 
 
 def _prototype(row):
@@ -197,18 +234,8 @@ class SearchIndex:
         self.rows = catalog_rows(self.db)
         if uform.sha(self.db) != fingerprint:
             raise ValueError("读入期间素材数据库发生变化，请重新加载")
-        with np.load(index, allow_pickle=False) as archive:
-            self.metadata = json.loads(str(archive["metadata"]))
-            if self.metadata != _metadata(fingerprint, "image" in archive.files):
-                raise ValueError("索引与当前素材库或模型不一致，请重建索引")
-            if archive["ids"].tolist() != [row["id"] for row in self.rows]:
-                raise ValueError("索引与正式库的素材 ID 不一致，请重建索引")
-            self.text_vectors = archive["text"]
-            self.image_vectors = archive["image"] if self.metadata["visual"] else None
-        for matrix in (self.text_vectors, self.image_vectors):
-            if matrix is not None and (matrix.shape != (len(self.rows), 256)
-                                       or not np.isfinite(matrix).all()):
-                raise ValueError("索引的向量数据无效，请重建索引")
+        self.metadata, self.text_vectors, self.image_vectors = _load_index(
+            index, fingerprint, [row["id"] for row in self.rows])
         aliases = (json.loads(ALIASES_PATH.read_text(encoding="utf-8"))
                    if ALIASES_PATH.is_file() else {})
         ids = {row["id"]: _prototype(row) for row in self.rows}
@@ -220,7 +247,8 @@ class SearchIndex:
     def search(self, query, limit=5, *, license_spdx=None, source_collection=None,
                icon_style=None, vector_only=False):
         query = query.strip()
-        if not query or limit < 1:
+        query_keys = _lookup_keys(query)
+        if not query_keys or limit < 1:
             raise ValueError("请输入检索词，并设置大于零的返回数量")
         filters = {
             field: value for field, value in (
@@ -237,16 +265,16 @@ class SearchIndex:
         ranks = _ranks(text_scores, candidates)
         if image_scores is not None:
             ranks = .6 * ranks + .4 * _ranks(image_scores, candidates)
-        query_key = _fold(query)
         terms = _keyword_terms(query)
-        related_ids = RELATED_ASSETS.get(query_key, set())
+        alias_prototypes = set().union(*(self.aliases.get(key, ()) for key in query_keys))
+        related_ids = set().union(*(RELATED_ASSETS.get(key, ()) for key in query_keys))
         selected = []
         for i in candidates:
             row = self.rows[i]
             prototype = _prototype(row)
             names = {_fold(row["name"]), _fold(row["source_asset_key"] or "")}
-            direct = query_key in names and bool(query_key)
-            alias = prototype in self.aliases.get(query_key, set())
+            direct = not query_keys.isdisjoint(names)
+            alias = prototype in alias_prototypes
             kind = "name" if direct else "alias" if alias else "vector_candidate"
             score = float(ranks[i])
             if not vector_only:

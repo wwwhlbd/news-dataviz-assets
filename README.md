@@ -8,7 +8,7 @@
 
 使用中文短语可检索库中的经济日报素材和 Tabler 图标。默认结合素材名称、标签和图片内容排序。搜索结果以 JSON 输出，包含素材 ID、仓库相对路径、来源及匹配依据。`name_or_reviewed_alias` 表示结果中含有名称或人工核对过的别名匹配，`review_candidates` 表示返回的候选仍需人工核对。
 
-`related_candidate` 表示可供参考的近似素材。搜索「集装箱货轮」时推荐通用船舶图标，实际使用时可在图中标明其用途。
+`related_candidate` 表示可供参考的近似素材。例如「集装箱货轮图标」会推荐通用船舶图标，「手机支付」会推荐带货币符号的手机图标。「文具笔记本图标」则可以匹配已核对的笔记本别名。
 
 在仓库根目录运行以下命令。已在 64 位 Windows 和 Python 3.13 上验证。
 
@@ -24,6 +24,8 @@ python semantic_search/search_assets.py search "骑行自行车" --source tabler
 `prepare-model` 下载固定版本的 UForm3 并校验文件。模型和索引放在本地的 `semantic_search/.cache/`，索引建成后可离线查询。更新素材数据库后重新运行 `build`。如果只需要文本相似度，可在 `prepare-model` 和 `build` 两步都加上 `--text-only`。[UForm3 模型版本和许可](https://huggingface.co/unum-cloud/uform3-image-text-multilingual-base/tree/cd96b4d4b0d312d6133b93b9f714316c3cc62c58)
 
 绘图端可以按来源、图标样式和许可缩小范围，再用选定的 `id` 读取同一素材。命令的标准输出使用 UTF-8 JSON，结果提供 `relative_path`、`sha256`、`svg_relative_path`、`svg_sha256` 和 `license_evidence`。文件路径相对于素材仓库根目录。若条目没有原始 SVG，SVG 路径和校验值返回 `null`。
+
+如果检索提示索引无法读取或已过期，可重新运行 `build`。
 
 ## 来源和筛选字段
 
