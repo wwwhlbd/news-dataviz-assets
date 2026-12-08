@@ -26,7 +26,7 @@ ALIASES_PATH = TOOL_DIR / "semantic_aliases.json"
 INDEX_VERSION = 1
 SQL = """SELECT id, name, category, description, tags_json, usage, relative_path, sha256,
                 source_url, source_collection, source_asset_key, source_version, license_spdx,
-                icon_style, prototype_id
+                license_evidence, icon_style, topic, prototype_id, svg_relative_path, svg_sha256
          FROM assets ORDER BY id"""
 GENERIC_TAGS = {"外部通用图标", "tabler icons", "线框", "填充", "outline", "filled"}
 KEYWORD_ALIASES = {
@@ -214,12 +214,19 @@ class SearchIndex:
         self.encoder = _encoder(model_dir, "text_encoder.onnx")
         self.tokenizer = _text_input(model_dir)
 
-    def search(self, query, limit=5, *, license_spdx=None, vector_only=False):
+    def search(self, query, limit=5, *, license_spdx=None, source_collection=None,
+               icon_style=None, vector_only=False):
         query = query.strip()
         if not query or limit < 1:
             raise ValueError("请输入检索词，并设置大于零的返回数量")
+        filters = {
+            field: value for field, value in (
+                ("license_spdx", license_spdx), ("source_collection", source_collection),
+                ("icon_style", icon_style),
+            ) if value is not None
+        }
         candidates = np.array([i for i, row in enumerate(self.rows)
-                               if license_spdx is None or row["license_spdx"] == license_spdx],
+                               if all(row[field] == value for field, value in filters.items())],
                               dtype=int)
         embedding = _embed_text(self.encoder, self.tokenizer, [query])[0]
         text_scores = self.text_vectors @ embedding
@@ -260,7 +267,8 @@ class SearchIndex:
                 raise ValueError(f"检索结果的图片文件与正式库记录不一致：{row['id']}")
             result = {key: row[key] for key in (
                 "id", "name", "category", "relative_path", "source_url", "source_collection",
-                "source_asset_key", "source_version", "license_spdx", "icon_style", "usage", "sha256"
+                "source_asset_key", "source_version", "license_spdx", "license_evidence",
+                "icon_style", "topic", "usage", "sha256", "svg_relative_path", "svg_sha256"
             )}
             results.append(dict(result, tags=row["tags"], match=kind, rank_score=round(score, 6),
                                 metadata_similarity=round(float(text_scores[i]), 6),
@@ -294,6 +302,9 @@ def main():
     search.add_argument("query")
     search.add_argument("--limit", type=int, default=5)
     search.add_argument("--license", dest="license_spdx", help="按许可筛选，例如 MIT")
+    search.add_argument("--source", dest="source_collection",
+                        help="按来源库筛选，例如 economic-daily 或 tabler-icons")
+    search.add_argument("--icon-style", choices=("outline", "filled"), help="按图标样式筛选")
     search.add_argument("--vector-only", action="store_true", help="按纯向量排序，用于对照")
     args = parser.parse_args()
     try:
@@ -306,11 +317,14 @@ def main():
             if not args.index.is_file():
                 raise FileNotFoundError(f"缺少索引 {args.index}。请先运行 build。")
             result = SearchIndex(args.db, args.index, model_dir=args.model_dir).search(
-                args.query, args.limit, license_spdx=args.license_spdx, vector_only=args.vector_only)
+                args.query, args.limit, license_spdx=args.license_spdx,
+                source_collection=args.source_collection, icon_style=args.icon_style,
+                vector_only=args.vector_only)
     except (OSError, ValueError, sqlite3.Error) as error:
         parser.error(str(error))
     print(json.dumps(result, ensure_ascii=False, indent=2))
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
     main()

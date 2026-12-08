@@ -2,7 +2,7 @@
 
 本仓库保存素材、数据库、说明和只读语义检索工具。素材处理程序保存在仓库外的本地工具目录。正式数据库共收录 6384 项。包括 200 项经济日报来源素材，以及 Tabler Icons v3.46.0 的 5130 个线框版和 1054 个实心版。`samples/` 另有三张报纸裁切图和示例记录，供对接试读，不计入正式合格素材。
 
-`assets.sqlite3` 是独立 SQLite 数据库，表 `metadata` 的 `schema_version` 为 3。表 `assets` 保留原有字段。`relative_path` 是相对于本仓库根目录的 PNG 路径，`tags_json` 是 JSON 标签数组，`crop_box_json` 是原图像素裁切框 JSON 数组。前端应以 SQLite 只读方式打开，不得修改或合并本库。数据库由素材维护者单独更新；同学已确认示例可读取，正式库接入尚待验证。
+`assets.sqlite3` 是独立 SQLite 数据库，表 `metadata` 的 `schema_version` 为 3。表 `assets` 保留原有字段。`relative_path` 是相对于本仓库根目录的 PNG 路径，`tags_json` 是 JSON 标签数组，`crop_box_json` 是原图像素裁切框 JSON 数组。绘图端以 SQLite 只读方式打开，由素材维护者更新数据库。已用正式库完成本地配图和导出验证。
 
 ## 语义检索
 
@@ -16,9 +16,12 @@ python semantic_search/search_assets.py prepare-model
 python semantic_search/search_assets.py build
 python semantic_search/search_assets.py search "运送快件的货车"
 python semantic_search/search_assets.py search "乒乓球拍" --license MIT
+python semantic_search/search_assets.py search "骑行自行车" --source tabler-icons --icon-style outline --license MIT
 ```
 
 `prepare-model` 下载固定版本的 UForm3 并校验文件。模型和索引放在本地的 `semantic_search/.cache/`，索引建成后可离线查询。更新素材数据库后重新运行 `build`。如果只需要文本相似度，可在 `prepare-model` 和 `build` 两步都加上 `--text-only`。[UForm3 模型版本和许可](https://huggingface.co/unum-cloud/uform3-image-text-multilingual-base/tree/cd96b4d4b0d312d6133b93b9f714316c3cc62c58)
+
+绘图端可以按来源、图标样式和许可缩小范围，再用选定的 `id` 读取同一素材。命令的标准输出使用 UTF-8 JSON，结果提供 `relative_path`、`sha256`、`svg_relative_path`、`svg_sha256` 和 `license_evidence`。文件路径相对于素材仓库根目录。若条目没有原始 SVG，SVG 路径和校验值返回 `null`。
 
 ## 来源和筛选字段
 
